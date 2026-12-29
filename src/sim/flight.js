@@ -17,7 +17,7 @@ export function bankOf(p) { const l = Math.hypot(p.f[0], p.f[2]); if (l < 1e-3) 
 
 function aim(p, heading, pitch) { p.f = [-Math.sin(heading) * Math.cos(pitch), Math.sin(pitch), Math.cos(heading) * Math.cos(pitch)]; const l = [Math.cos(heading), 0, Math.sin(heading)]; p.u = cross(p.f, l); }
 export function createPlane({ x = 0, y = 0, z = 0, heading = 0, speed = 0, ground = true } = {}) {
-  const p = { x, y, z, f: [0, 0, 1], u: [0, 1, 0], d: [0, 0, 1], speed, throttle: 0, rpm: 0, rate: [0, 0, 0], ground, down: false, stalling: 0, events: [], air: 0 }; aim(p, heading, 0); p.d = [...p.f]; return p;
+  const p = { x, y, z, f: [0, 0, 1], u: [0, 1, 0], d: [0, 0, 1], speed, throttle: 0, rpm: 0, rate: [0, 0, 0], ground, down: false, stalling: 0, events: [], air: 0, rolled: Infinity }; aim(p, heading, 0); p.d = [...p.f]; return p;
 }
 function rotate(p, axis, a) { if (!a) return; p.f = turned(p.f, axis, a); p.u = turned(p.u, axis, a); }
 function square(p) { p.f = unit(p.f); p.u = unit(cross(p.f, unit(cross(p.u, p.f)))); }
@@ -33,7 +33,7 @@ export function step(p, input, dt, world, C = FLIGHT) {
 const push = (p, C) => C.thrust * p.throttle * Math.min(1, p.rpm / (0.22 + p.throttle * 0.78)) - C.drag * p.speed * p.speed - (p.throttle < 0.04 && !p.ground ? C.idle : 0);
 
 function rolling(p, input, dt, world, C, floor) {
-  const G = C.ground, paved = world.runway(p.x, p.z), can = clamp((p.speed / C.stall - 0.75) / 0.4, 0, 1), heading = headingOf(p), pitch = pitchOf(p);
+  p.rolled += dt; const G = C.ground, paved = world.runway(p.x, p.z), can = clamp((p.speed / C.stall - 0.75) / 0.4, 0, 1), heading = headingOf(p), pitch = pitchOf(p);
   p.speed += (push(p, C) - (p.speed > 0.05 ? (paved ? G.roll : G.grass) : 0) - (p.throttle < 0.04 ? G.brake * Math.min(1, p.speed) : 0)) * dt; p.speed = Math.max(0, p.speed);
   const steer = clamp((input.roll ?? 0) + (input.yaw ?? 0), -1, 1) * G.steer * Math.min(1, p.speed / 6) * clamp(1.3 - p.speed / 45, 0.25, 1);
   const want = Math.max(0, input.pitch ?? 0) * G.rotate * can; aim(p, heading + steer * dt, pitch + (want - pitch) * Math.min(1, 3 * dt));
@@ -41,7 +41,7 @@ function rolling(p, input, dt, world, C, floor) {
   const y = world.height(p.x, p.z); if (y < world.waterLevel) { p.y = world.waterLevel; return crash(p, 'splash'); }
   if (y - (p.y - C.gear) > G.bump + p.speed * dt * 0.5 || world.hit?.(p.x, p.y, p.z)) return crash(p, 'crash');
   const drop = p.y - C.gear - y; p.y = y + C.gear;
-  if (p.speed > C.stall * G.lift && (pitchOf(p) > 0.05 || p.speed > C.stall * 1.8 || drop > 0.4)) { p.ground = false; p.air = 0; p.y += 0.05; p.events.push('takeoff'); }
+  if (p.speed > C.stall * G.lift && ((p.rolled > G.settle && (pitchOf(p) > 0.05 || (p.speed > C.stall * 1.8 && (input.pitch ?? 0) > -0.05))) || drop > 0.4)) { p.ground = false; p.air = 0; p.y += 0.05; p.events.push('takeoff'); }
   return p;
 }
 
@@ -72,5 +72,5 @@ function flying(p, input, dt, world, C) {
   // touching down: gently, wings level, nose not down, on ground that is flat enough
   const ahead = world.height(p.x + p.f[0] * 12, p.z + p.f[2] * 12) - y, sink = -p.d[1] * p.speed + Math.max(0, ahead / 12) * p.speed, b = bankOf(p), n = pitchOf(p); p.sink = sink;
   if (sink > C.crash.sink || Math.abs(b) > C.crash.bank || n < C.crash.nose) return crash(p, 'crash');
-  p.ground = true; aim(p, headingOf(p), Math.max(0, Math.min(n, C.ground.rotate))); p.d = [...p.f]; p.events.push('landed'); return p;
+  p.ground = true; p.rolled = 0; aim(p, headingOf(p), Math.max(0, Math.min(n, C.ground.rotate))); p.d = [...p.f]; p.events.push('landed'); return p;
 }

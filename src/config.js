@@ -8,7 +8,7 @@ export const FLIGHT = {
   stallDrop: 0.75, cushion: 12, // how fast the nose falls when too slow, rad/s; within this height of the ground it falls less, so a slow flare settles
   throttleRate: 0.75,       // of the lever a second, from the keys
   spool: 1.6,               // how fast the engine follows the lever, per second
-  gear: 1.5, ground: { roll: 0.25, grass: 0.9, brake: 7, steer: 0.75, lift: 1.18, rotate: 0.2, bump: 0.42 }, // lift: takes off from this many times stall speed
+  gear: 1.5, ground: { roll: 0.25, grass: 0.9, brake: 7, steer: 0.75, lift: 1.18, rotate: 0.2, bump: 0.42, settle: 0.6 }, // lift: takes off from this many times stall speed; settle: seconds the wheels stay down after a landing
   crash: { sink: 7.5, bank: 0.55, nose: -0.24 }, smooth: 2.2, // touching down harder than this breaks it; smooth: m/s for a good landing
   edge: { warn: 2500, turn: 3000 },   // metres from the island's middle: a warning, then the plane is turned back
   ceiling: 1400,

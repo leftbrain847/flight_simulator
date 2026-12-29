@@ -35,7 +35,7 @@ async function start() {
   const options = () => { E.steady.innerHTML = `<span>Steady flying</span><b>${steady ? 'On' : 'Off: loops and rolls'}</b>`; E.invert.innerHTML = `<span>Climb with</span><b>${saved.invert ? 'stick up' : 'stick down'}</b>`; E.sound.innerHTML = `<span>Sound</span><b>${sound.on ? 'On' : 'Off'}</b>`; };
   const toRunway = () => { p = createPlane(START); Object.assign(before, { x: p.x, y: p.y, z: p.z }); input.throttle = 0; input.release(); cam.cut(); spare = 0; plane.group.visible = true; said = {}; hud.warn(''); };
   const pause = () => { mode = 'pause'; input.release(); E.opts.hidden = false; options(); hud.card('Paused', touch ? 'Drag anywhere to steer. The lever is power.' : 'Arrows or WASD steer, Q and E are the rudder.\nR and F are power, C changes view, P pauses.', 'Keep flying'); };
-  const resume = () => { mode = 'fly'; hud.card(null); };
+  const resume = () => { mode = 'fly'; sound.start(); hud.card(null); };
   const begin = () => { mode = 'fly'; sound.start(); E.title.classList.add('gone'); E.hud.hidden = false; hud.card(null); toRunway(); showView(); hud.toast(touch ? 'Slide the power lever up' : 'Hold R for power', 6); };
   const end = (title, body, go) => { mode = 'over'; input.release(); E.opts.hidden = true; hud.card(title, body, go); };
   E.fly.onclick = begin; E.view.onclick = nextView; E.pause.onclick = pause; E.go.onclick = () => { if (mode === 'pause') return resume(); if (course.won) { course.reset(); paintRings(); } hud.card(null); mode = 'fly'; toRunway(); hud.toast(touch ? 'Slide the power lever up' : 'Hold R for power', 5); };
@@ -44,14 +44,18 @@ async function start() {
   addEventListener('visibilitychange', () => { if (document.hidden && mode === 'fly') pause(); if (document.hidden) sound.update(0, 0, true); });
   const resize = () => { w = innerWidth; h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? LOOK.view.dprPhone : LOOK.view.dprDesktop)); renderer.setSize(w, h, false); camera.aspect = w / h; }; addEventListener('resize', resize); resize();
 
+  const home = () => map.onRunway(p.x, p.z, 390, 20);
+  const win = () => { if (!course.landed()) return false; const best = Math.min(saved.best ?? Infinity, course.time), record = best < (saved.best ?? Infinity); keep({ best }); sound.win(); said.win = record; broke = 2.4; return true; };
+  const winCard = () => { const r = said.win; delete said.win; end('Course complete', `${clock(course.time)}${r ? ', your best yet' : `. Best: ${clock(saved.best)}`}`, 'Fly it again'); };
   function happened(e) {
-    if (e === 'takeoff') hud.toast(course.left ? `Fly through the gold ring` : 'Land back on the runway');
-    if (e === 'landed') { sound.thump(); const home = map.onRunway(p.x, p.z, 390, 20); fx.dust(p.x, p.y - FLIGHT.gear, p.z, { burst: true, size: 1.4 }); if (home && course.landed()) { const best = Math.min(saved.best ?? Infinity, course.time), record = best < (saved.best ?? Infinity); keep({ best }); sound.win(); said.win = record; broke = 2.4; } else hud.toast(p.sink < FLIGHT.smooth ? 'Smooth landing' : home ? 'Down in one piece' : 'Landed in the open'); }
+    if (e === 'takeoff' && !course.won) hud.toast(course.left ? `Fly through the gold ring` : 'Land back on the runway');
+    if (e === 'landed') { sound.thump(); fx.dust(p.x, p.y - FLIGHT.gear, p.z, { burst: true, size: 1.4 }); if (!(home() && win())) hud.toast(p.sink < FLIGHT.smooth ? 'Smooth landing' : home() ? 'Down in one piece' : 'Landed in the open'); }
     if (e === 'crash' || e === 'splash') { broke = 1.9; sound.crash(); hud.warn(''); plane.group.visible = false; if (e === 'splash') { fx.splash(p.x, map.waterLevel, p.z, { size: 3.4 }); } else { const y = map.height(p.x, p.z); fx.impact(p.x, Math.max(y + 1, p.y), p.z, { kind: 'wood', power: 4, nx: 0, ny: 1, nz: 0, groundY: y }); fx.dust(p.x, y, p.z, { burst: true, size: 4 }); for (let i = 0; i < 4; i++) fx.smoke(p.x, y + i, p.z, { size: 3 }); } said.how = e; mode = 'broken'; }
   }
   function simulate(dt) {
     const c = input.read(dt); c.steady = steady; before.x = p.x; before.y = p.y; before.z = p.z; step(p, c, dt, ground); for (const e of p.events) happened(e); if (p.down) return;
     const got = course.move(before, p, dt); if (got) { sound.ring(); paintRings(); hud.toast(got === 'all' ? 'All rings done. Land on the runway' : `Ring ${course.next} of ${course.rings.length}`, got === 'all' ? 5 : 1.6); }
+    if (p.ground && p.speed < FLIGHT.stall && !course.left && !course.won && home()) win(); // came down short and rolled on
     if (p.ground && !said.pull && p.speed > FLIGHT.stall * FLIGHT.ground.lift) { said.pull = true; hud.toast(saved.invert ? 'Push up to climb' : touch ? 'Drag down to climb' : 'Hold down arrow to climb'); }
   }
   function look(dt) {
@@ -72,8 +76,8 @@ async function start() {
   }
   const flight = { // also what the headless check drives
     advance(dt, draw = true) {
-      if (mode === 'fly') { spare += dt; while (spare >= STEP && mode === 'fly') { simulate(STEP); spare -= STEP; } p.controls = { ...input.read(0) }; if (said.win !== undefined && (broke -= dt) <= 0 && p.speed < 45) { const r = said.win; delete said.win; end('Course complete', `${clock(course.time)}${r ? ', your best yet' : `. Best: ${clock(saved.best)}`}`, 'Fly it again'); } }
-      if (mode === 'broken') { spare = 0; if ((broke -= dt) <= 0) end(said.how === 'splash' ? 'In the drink' : 'Crashed', course.next ? `You keep your ${course.next} ring${course.next > 1 ? 's' : ''}.` : 'Ease the power off and level the wings before you touch down.', 'Back to the runway'); }
+      if (mode === 'fly') { spare += dt; while (spare >= STEP && mode === 'fly') { simulate(STEP); spare -= STEP; } p.controls = { ...input.read(0) }; if (said.win !== undefined && (broke -= dt) <= 0 && p.ground) winCard(); }
+      if (mode === 'broken') { spare = 0; if ((broke -= dt) <= 0) if (said.win !== undefined) winCard(); else end(said.how === 'splash' ? 'In the drink' : 'Crashed', course.next ? `You keep your ${course.next} ring${course.next > 1 ? 's' : ''}.` : 'Ease the power off and level the wings before you touch down.', 'Back to the runway'); }
       sound.update(p.rpm, p.speed, mode !== 'fly'); if (draw) look(mode === 'pause' || mode === 'over' ? 0 : dt);
     },
     get state() { return { mode, x: p.x, y: p.y, z: p.z, speed: p.speed, ground: p.ground, ring: course.next, view: cam.mode, fps, trees: W.treeCount, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },

@@ -35,6 +35,11 @@ test('a soft touch lands, a dive or a wing low breaks it, and water splashes', (
   assert.ok(fly(air({ y: 80 }), { pitch: -1, throttle: 1 }, 10).includes('crash')); assert.ok(fly(air({ y: 80 }), { pitch: -1 }, 10, sea).includes('splash'));
   assert.ok(fly(air(), {}, 1, { ...flat, hit: () => true }).includes('crash'));
 });
+test('a fast landing stays down: the wheels settle before it can lift off again', () => {
+  const p = air({ y: 3, speed: 46 }), seen = []; p.throttle = 0.5; let down = -1, up = Infinity;
+  for (let i = 0; i < 8 / STEP && !p.down; i++) { step(p, { throttle: 0.5, pitch: -0.12, steady: true }, STEP, flat); for (const e of p.events) { seen.push(e); if (e === 'landed') down = i; if (e === 'takeoff') up = Math.min(up, (i - down) * STEP); } }
+  assert.ok(!p.down && seen.includes('landed')); assert.ok(up >= FLIGHT.ground.settle, `up again after ${up} s`); assert.ok(seen.length <= 8, `no flutter: ${seen.length} events`);
+});
 test('it stays a plane: axes square and numbers finite under any stick, and the sea turns it back', () => {
   let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1, p = air({ y: 1000 });
   for (let i = 0; i < 20000; i++) { if (p.y < 300) p.y = 1000; step(p, { roll: r(), pitch: r(), yaw: r(), throttle: 0.9, steady: i % 4000 < 2000 }, STEP, flat); const d = p.f[0] * p.u[0] + p.f[1] * p.u[1] + p.f[2] * p.u[2]; assert.ok(Math.abs(d) < 1e-6 && Math.abs(Math.hypot(...p.f) - 1) < 1e-6 && Number.isFinite(p.speed + p.x + p.y + p.z)); }
