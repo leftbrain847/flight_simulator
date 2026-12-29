@@ -1,21 +1,28 @@
-# PROJECT_NAME
+# Flight Simulator
 
-One line: what this does and who it's for.
+A phone-first toy flight simulator: take off from an island airfield, fly 16 rings past castles, mesas and mountains, and land. From the pilot's seat, behind the plane, or above it.
+
+The plane, airfield, sky, land, water, trees and castles come from [3D_engine](https://github.com/leftbrain847/3D_engine) (kits `aviation` and `castle`); the look follows castle_wars. The game's own code is the flight sim, the island's plan, the course and the HUD. Numbers: `src/config.js`.
 
 ## Run
 ```
-# exact commands from a clean clone
+npm ci
+npm run build        # dist/flight_simulator.html: the whole game in one file; open it on a phone or in a browser
 ```
+Touch: drag anywhere to steer (down climbs), slide the lever for power. Keys: arrows or WASD, Q/E rudder, R/F power, C view, P pause.
 
 ## Test
 ```
-# exact test command (CI runs the same thing)
+npm test             # includes a test pilot that flies the whole course and lands
+node scripts/look.mjs [outDir] [--phone]    # pictures of the built page (needs Playwright)
 ```
 
+## Engine copy
+`vendor/3d_engine` is generated: from a clean 3D_engine `main`, `node scripts/vendor.mjs ../flight_simulator`. Never edit it. The engine pins three 0.160; this game uses 0.187, as castle_wars does.
+
 ## Deployed
-- Live: (link)
-- Day snapshot: `YYYY-MM-DD - Project` (frozen; never edited)
-- Living version: `live/Project.html` (updated by every later change)
+- Day snapshot: `snapshots/2026-12-28 - Flight Simulator.html` (frozen; never edited), public
+- Living version: `live/Flight Simulator.html` once the first later change ships
 
 ## Ship a sprint day
 Set `project` in `sprint.config.json`, then freeze the day's page:
